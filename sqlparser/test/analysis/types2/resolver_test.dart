@@ -154,6 +154,24 @@ void main() {
         const ResolvedType(type: BasicType.int, hints: [IsBoolean()]),
       );
     });
+
+    test('infers variadic conditions and branch values', () {
+      final engine = SqlEngine(EngineOptions(version: SqliteVersion.v3_49));
+      final result = engine.analyze('''
+        SELECT if(NULL, 1, ?, 2, 3), iif(0, 'first', 0, ?)
+      ''');
+      final stmt = result.root as SelectStatement;
+
+      expect(result.errors, isEmpty);
+      expect(stmt.resolvedColumns!.map(result.types2.typeOf), [
+        const ResolvedType(type: BasicType.int),
+        const ResolvedType(type: BasicType.text, nullable: true),
+      ]);
+      expect(
+        stmt.allDescendants.whereType<Variable>().map(result.types2.typeOf),
+        [ResolvedType.bool(), const ResolvedType(type: BasicType.text)],
+      );
+    });
   });
 
   group('types in insert statements', () {
@@ -340,6 +358,19 @@ void main() {
     test('substring', () {
       expect(
         resolveResultColumn("SELECT substring('abc', 1, 1)"),
+        equals(const ResolvedType(type: BasicType.text)),
+      );
+
+      expect(
+        resolveResultColumn("SELECT substr(x'414243', 2)"),
+        equals(const ResolvedType(type: BasicType.blob)),
+      );
+      expect(
+        resolveResultColumn("SELECT substring(x'414243', 2, NULL)"),
+        equals(const ResolvedType(type: BasicType.blob, nullable: true)),
+      );
+      expect(
+        resolveResultColumn('SELECT substr(123, 2)'),
         equals(const ResolvedType(type: BasicType.text)),
       );
     });
